@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Sturmjahre Player</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌪️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#E3EAEE; --surface:#FFFFFF; --ink:#0F1F28; --muted:#4A5C67; --line:#C1CDD4;
+  --accent:#D81B5A; --accent-ink:#FFFFFF; --bad:#BF2A1F; --label:#0E3341; --label-ink:#E9F6F8; --hot:#FF6F9F;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#0B1920; --surface:#12252E; --ink:#E6F0F3; --muted:#98AEB8; --line:#29434F;
+    --accent:#FF4F86; --accent-ink:#1A0610; --bad:#FF6B5E; --label:#0A2A35; --label-ink:#E9F6F8; --hot:#FF7AA8;
+  }
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+.wrap{max-width:480px;margin:0 auto;padding:20px 16px;min-height:100%;display:flex;flex-direction:column;gap:16px}
+.logo{font-family:Anton,Impact,"Arial Narrow Bold",sans-serif;font-size:24px;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.logo i{display:inline-block;width:16px;height:16px;border-radius:50%;border:4px solid var(--accent);border-right-color:transparent;transform:rotate(-30deg)}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.disc{background:var(--label);color:var(--label-ink);border-radius:20px;padding:36px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+.big{font-family:Anton,Impact,sans-serif;font-size:clamp(44px,16vw,72px);line-height:1;color:var(--hot);letter-spacing:.02em}
+.disc p{margin:0;max-width:32ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel p{margin:0}
+h1{margin:0;font-size:22px;line-height:1.25}
+.muted{color:var(--muted)}
+.small{font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button,.btn{font:inherit;cursor:pointer;border-radius:10px;border:2px solid var(--ink);background:var(--surface);color:var(--ink);padding:10px 14px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;flex:1}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input{font:inherit;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--surface);color:var(--ink);min-height:48px;width:100%}
+code{display:block;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);word-break:break-all;font-size:14px}
+.err{border-left:6px solid var(--bad)}
+.eq{display:flex;gap:6px;align-items:flex-end;height:36px}
+.eq span{width:8px;background:var(--hot);border-radius:3px;height:40%}
+@media (prefers-reduced-motion:no-preference){
+  .playing .eq span{animation:bounce 1s ease-in-out infinite}
+  .playing .eq span:nth-child(2){animation-delay:.2s}
+  .playing .eq span:nth-child(3){animation-delay:.4s}
+  .playing .eq span:nth-child(4){animation-delay:.1s}
+  @keyframes bounce{0%,100%{height:30%}50%{height:100%}}
+}
+.foot{display:flex;justify-content:center}
+.scan{position:relative;border-radius:20px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:65vh;width:100%}
+.scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scan .frame{position:absolute;inset:18%;border:4px solid var(--hot);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scanhint{text-align:center;margin:0}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;min-height:40px;flex:none;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><i></i>Sturmjahre</div>
+  <div class="stage" id="app"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+// Sturmjahre player: plays a Spotify track on the user's own Spotify app without showing what it is.
+// URL format: index.html?t=<spotifyTrackId>&s=<startSeconds, optional>
+const SCOPES = "user-modify-playback-state user-read-playback-state";
+const REDIRECT_URI = location.origin + location.pathname;
+const KEY = { cid: "sj.clientId", tok: "sj.token", ver: "sj.verifier", state: "sj.state", pending: "sj.pending" };
+const API = "https://api.spotify.com/v1";
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  json(k) { try { return JSON.parse(store.get(k) || "null"); } catch (e) { return null; } }
+};
+const $app = document.getElementById("app");
+const $foot = document.getElementById("foot");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let track = null; // { t, s }
+let busy = false;
+
+/* ---------- PKCE helpers ---------- */
+function b64url(bytes) {
+  let s = ""; bytes.forEach(b => { s += String.fromCharCode(b); });
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function randomString(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
+async function sha256(v) { return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))); }
+
+async function startLogin() {
+  const cid = store.get(KEY.cid);
+  const verifier = randomString(64);
+  const state = randomString(16);
+  store.set(KEY.ver, verifier);
+  store.set(KEY.state, state);
+  const p = new URLSearchParams({
+    response_type: "code", client_id: cid, scope: SCOPES, redirect_uri: REDIRECT_URI, state,
+    code_challenge_method: "S256", code_challenge: b64url(await sha256(verifier))
+  });
+  location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+}
+
+async function tokenRequest(body) {
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error_description || data.error || "token_error"), { status: r.status });
+  const old = store.json(KEY.tok) || {};
+  const tok = {
+    access: data.access_token,
+    refresh: data.refresh_token || old.refresh,
+    expires: Date.now() + (data.expires_in || 3600) * 1000 - 60000
+  };
+  store.set(KEY.tok, JSON.stringify(tok));
+  return tok;
+}
+
+async function finishLogin(code, state) {
+  if (state !== store.get(KEY.state)) throw new Error("state_mismatch");
+  await tokenRequest({
+    grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI,
+    client_id: store.get(KEY.cid), code_verifier: store.get(KEY.ver)
+  });
+  store.del(KEY.ver); store.del(KEY.state);
+}
+
+async function accessToken() {
+  const tok = store.json(KEY.tok);
+  if (!tok || !tok.access) return null;
+  if (Date.now() < tok.expires) return tok.access;
+  if (!tok.refresh) return null;
+  try {
+    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh, client_id: store.get(KEY.cid) });
+    return t.access;
+  } catch (e) {
+    store.del(KEY.tok);
+    return null;
+  }
+}
+
+/* ---------- Spotify Web API ---------- */
+async function api(method, path, body, retried) {
+  const token = await accessToken();
+  if (!token) throw Object.assign(new Error("not_logged_in"), { code: "login" });
+  const r = await fetch(API + path, {
+    method,
+    headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401 && !retried) {
+    const tok = store.json(KEY.tok) || {};
+    store.set(KEY.tok, JSON.stringify({ ...tok, expires: 0 }));
+    return api(method, path, body, true);
+  }
+  if (r.status === 204 || r.status === 202) return null;
+  const data = await r.json().catch(() => null);
+  if (!r.ok) {
+    const err = (data && data.error) || {};
+    throw Object.assign(new Error(err.message || "api_error"), { status: r.status, reason: err.reason || "" });
+  }
+  return data;
+}
+
+async function pickDevice() {
+  const data = await api("GET", "/me/player/devices");
+  const list = ((data && data.devices) || []).filter(d => !d.is_restricted);
+  return list.find(d => d.is_active)
+    || list.find(d => d.type === "Smartphone")
+    || list[0] || null;
+}
+
+async function play() {
+  if (busy || !track) return;
+  busy = true; renderLoading();
+  try {
+    const device = await pickDevice();
+    if (!device) { renderNoDevice(); return; }
+    const q = "?device_id=" + encodeURIComponent(device.id);
+    await api("PUT", "/me/player/play" + q, { uris: ["spotify:track:" + track.t], position_ms: (track.s || 0) * 1000 });
+    renderPlaying(true);
+  } catch (e) {
+    handleError(e);
+  } finally {
+    busy = false;
+  }
+}
+async function pause() {
+  try { await api("PUT", "/me/player/pause"); renderPlaying(false); } catch (e) { handleError(e); }
+}
+async function resume() {
+  try { await api("PUT", "/me/player/play"); renderPlaying(true); } catch (e) { handleError(e); }
+}
+
+function handleError(e) {
+  if (e.code === "login") return renderLogin();
+  if (e.reason === "PREMIUM_REQUIRED") return renderError("Spotify spielt nur mit einem Premium-Konto ab. Prüfe, ob du mit dem richtigen Konto verbunden bist.");
+  if (e.status === 404) return renderNoDevice();
+  if (e.status === 403) return renderError("Spotify hat das Abspielen abgelehnt. Ist dein Konto in der Spotify-Developer-App unter „User Management“ eingetragen?");
+  if (e.status === 429) return renderError("Spotify meldet zu viele Anfragen. Warte eine Minute und tippe dann auf „Abspielen“.");
+  renderError("Das Abspielen hat nicht geklappt (" + esc(e.message) + "). Tippe nochmal auf „Abspielen“.");
+}
+
+/* ---------- views ---------- */
+function setFoot(html) { $foot.innerHTML = html || ""; }
+
+function renderSetup() {
+  $app.innerHTML = `<div class="panel">
+    <h1>Einrichten</h1>
+    <p class="small">Trage diese Adresse in deiner Spotify-Developer-App als Redirect URI ein:</p>
+    <code>${esc(REDIRECT_URI)}</code>
+    <label class="small" for="cid">Client ID aus dem Spotify-Dashboard</label>
+    <input id="cid" autocomplete="off" spellcheck="false" placeholder="z. B. 3f1c…">
+    <div class="row"><button class="primary" id="savecid">Speichern und mit Spotify verbinden</button></div>
+  </div>`;
+  document.getElementById("savecid").onclick = () => {
+    const v = document.getElementById("cid").value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(v)) { alert("Die Client ID besteht aus 32 Zeichen (0–9, a–f)."); return; }
+    store.set(KEY.cid, v);
+    startLogin();
+  };
+  setFoot("");
+}
+
+function renderLogin() {
+  $app.innerHTML = `<div class="panel">
+    <h1>Mit Spotify verbinden</h1>
+    <p class="small muted">Einmalig nötig. Danach startet jede gescannte Karte den Song direkt.</p>
+    <div class="row"><button class="primary" id="login">Mit Spotify verbinden</button></div>
+  </div>`;
+  document.getElementById("login").onclick = startLogin;
+  setFoot(`<button class="link" id="reset">Client ID ändern</button>`);
+  document.getElementById("reset").onclick = resetAll;
+}
+
+function renderReady() {
+  if (!track) {
+    $app.innerHTML = `<div class="disc"><div class="big">Bereit</div>
+      <p>Scanne den QR-Code einer Karte, dann läuft der Song.</p></div>
+      <div class="row"><button class="primary" id="scan">Karte scannen</button></div>`;
+    document.getElementById("scan").onclick = startScan;
+    setFoot(`<button class="link" id="logout">Von Spotify abmelden</button>`);
+    document.getElementById("logout").onclick = resetAll;
+    return;
+  }
+  play();
+}
+
+function renderLoading() {
+  $app.innerHTML = `<div class="disc"><div class="big">…</div><p>Song wird gestartet</p></div>`;
+}
+
+function renderPlaying(on) {
+  $app.innerHTML = `<div class="disc${on ? " playing" : ""}">
+      <div class="eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="big">${on ? "Läuft" : "Pause"}</div>
+      <p>Welche Band ist das, und wann spielte sie beim Hurricane?</p>
+    </div>
+    <div class="row">
+      ${on ? `<button id="pause">Pause</button>` : `<button id="resume">Weiter</button>`}
+      <button id="again">Von vorn</button>
+    </div>
+    <div class="row"><button class="primary" id="scan">Nächste Karte scannen</button></div>`;
+  document.getElementById("scan").onclick = startScan;
+  const p = document.getElementById("pause"), r = document.getElementById("resume");
+  if (p) p.onclick = pause;
+  if (r) r.onclick = resume;
+  document.getElementById("again").onclick = play;
+  setFoot("");
+}
+
+function renderNoDevice() {
+  $app.innerHTML = `<div class="panel err">
+    <h1>Spotify ist gerade nicht aktiv</h1>
+    <p class="small">Öffne kurz die Spotify-App auf diesem Handy, komm hierher zurück und tippe auf „Abspielen“.</p>
+    <div class="row"><a class="btn" href="spotify:">Spotify öffnen</a><button class="primary" id="retry">Abspielen</button></div>
+  </div>`;
+  document.getElementById("retry").onclick = play;
+}
+
+function renderError(msg) {
+  $app.innerHTML = `<div class="panel err"><p>${msg}</p>
+    <div class="row"><button class="primary" id="retry">Abspielen</button><button id="scan">Andere Karte scannen</button></div></div>`;
+  document.getElementById("retry").onclick = play;
+  document.getElementById("scan").onclick = startScan;
+}
+
+/* ---------- QR scanner ---------- */
+let scanStream = null;
+let scanLoop = 0;
+
+function trackFromCode(text) {
+  try {
+    const u = new URL(text);
+    const t = u.searchParams.get("t");
+    if (t && /^[A-Za-z0-9]{22}$/.test(t)) return { t, s: Math.max(0, parseInt(u.searchParams.get("s"), 10) || 0) };
+  } catch (e) { /* not a URL, try the patterns below */ }
+  const m = String(text).match(/track[\/:]([A-Za-z0-9]{22})/);
+  return m ? { t: m[1], s: 0 } : null;
+}
+
+function stopScan() {
+  cancelAnimationFrame(scanLoop);
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  scanStream = null;
+}
+
+async function startScan() {
+  if (typeof window.jsQR !== "function") { renderError("Der Scanner konnte nicht geladen werden. Prüfe die Internetverbindung und lade die Seite neu."); return; }
+  // Stop the current song so the next one starts clean.
+  if (track) api("PUT", "/me/player/pause").catch(() => {});
+  $app.innerHTML = `<div class="scan"><video id="cam" playsinline muted autoplay></video><div class="frame"></div></div>
+    <p class="scanhint">QR-Code in den Rahmen halten</p>
+    <div class="row"><button id="cancel">Abbrechen</button></div>`;
+  setFoot("");
+  document.getElementById("cancel").onclick = () => { stopScan(); track ? renderPlaying(false) : renderReady(); };
+  const video = document.getElementById("cam");
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) {
+    renderError("Kein Zugriff auf die Kamera. Erlaube ihn in den Browser-Einstellungen für diese Seite und versuch es nochmal.");
+    return;
+  }
+  video.srcObject = scanStream;
+  try { await video.play(); } catch (e) { /* autoplay can still kick in */ }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tick = () => {
+    if (!scanStream) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      const scale = Math.min(1, 640 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+      const found = code && trackFromCode(code.data);
+      if (found) {
+        stopScan();
+        if (navigator.vibrate) navigator.vibrate(60);
+        track = found;
+        store.set(KEY.pending, JSON.stringify(track));
+        history.replaceState(null, "", REDIRECT_URI + "?t=" + track.t + (track.s ? "&s=" + track.s : ""));
+        play();
+        return;
+      }
+    }
+    scanLoop = requestAnimationFrame(tick);
+  };
+  scanLoop = requestAnimationFrame(tick);
+}
+
+function resetAll() {
+  [KEY.tok, KEY.ver, KEY.state, KEY.pending].forEach(store.del);
+  if (!store.get(KEY.tok) && confirm("Auch die Client ID löschen?")) store.del(KEY.cid);
+  location.href = REDIRECT_URI;
+}
+
+/* ---------- start ---------- */
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const t = q.get("t");
+  if (t && /^[A-Za-z0-9]{22}$/.test(t)) {
+    track = { t, s: Math.max(0, parseInt(q.get("s"), 10) || 0) };
+    store.set(KEY.pending, JSON.stringify(track));
+  }
+
+  if (q.get("code") || q.get("error")) {
+    const pending = store.json(KEY.pending);
+    history.replaceState(null, "", REDIRECT_URI + (pending ? "?t=" + pending.t + (pending.s ? "&s=" + pending.s : "") : ""));
+    if (q.get("error")) { renderLogin(); return; }
+    try { await finishLogin(q.get("code"), q.get("state")); }
+    catch (e) { renderLogin(); return; }
+    track = pending;
+  }
+
+  if (!store.get(KEY.cid)) return renderSetup();
+  if (!(await accessToken())) return renderLogin();
+  renderReady();
+})();
+</script>
+</body>
+</html>
