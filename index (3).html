@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Sturmjahre Player</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌪️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#E3EAEE; --surface:#FFFFFF; --ink:#0F1F28; --muted:#4A5C67; --line:#C1CDD4;
+  --accent:#D81B5A; --accent-ink:#FFFFFF; --bad:#BF2A1F; --label:#0E3341; --label-ink:#E9F6F8; --hot:#FF6F9F;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#0B1920; --surface:#12252E; --ink:#E6F0F3; --muted:#98AEB8; --line:#29434F;
+    --accent:#FF4F86; --accent-ink:#1A0610; --bad:#FF6B5E; --label:#0A2A35; --label-ink:#E9F6F8; --hot:#FF7AA8;
+  }
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+.wrap{max-width:480px;margin:0 auto;padding:20px 16px;min-height:100%;display:flex;flex-direction:column;gap:16px}
+.logo{font-family:Anton,Impact,"Arial Narrow Bold",sans-serif;font-size:24px;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.logo i{display:inline-block;width:16px;height:16px;border-radius:50%;border:4px solid var(--accent);border-right-color:transparent;transform:rotate(-30deg)}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.disc{background:var(--label);color:var(--label-ink);border-radius:20px;padding:36px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+.big{font-family:Anton,Impact,sans-serif;font-size:clamp(44px,16vw,72px);line-height:1;color:var(--hot);letter-spacing:.02em}
+.disc p{margin:0;max-width:32ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel p{margin:0}
+h1{margin:0;font-size:22px;line-height:1.25}
+.muted{color:var(--muted)}
+.small{font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button,.btn{font:inherit;cursor:pointer;border-radius:10px;border:2px solid var(--ink);background:var(--surface);color:var(--ink);padding:10px 14px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;flex:1}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input{font:inherit;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--surface);color:var(--ink);min-height:48px;width:100%}
+code{display:block;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);word-break:break-all;font-size:14px}
+.err{border-left:6px solid var(--bad)}
+.eq{display:flex;gap:6px;align-items:flex-end;height:36px}
+.eq span{width:8px;background:var(--hot);border-radius:3px;height:40%}
+@media (prefers-reduced-motion:no-preference){
+  .playing .eq span{animation:bounce 1s ease-in-out infinite}
+  .playing .eq span:nth-child(2){animation-delay:.2s}
+  .playing .eq span:nth-child(3){animation-delay:.4s}
+  .playing .eq span:nth-child(4){animation-delay:.1s}
+  @keyframes bounce{0%,100%{height:30%}50%{height:100%}}
+}
+.foot{display:flex;justify-content:center}
+.scan{position:relative;border-radius:20px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:65vh;width:100%}
+.scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scan .frame{position:absolute;inset:18%;border:4px solid var(--hot);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scanhint{text-align:center;margin:0}
+.results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.results button{width:100%;justify-content:flex-start;text-align:left;gap:12px;border-width:1px;border-color:var(--line);padding:8px}
+.results img,.cover{width:48px;height:48px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+.rt{display:flex;flex-direction:column;min-width:0}
+.rt b,.rt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt span{font-size:14px;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.detail{display:flex;gap:14px;align-items:center}
+.detail .cover{width:84px;height:84px}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;min-height:40px;flex:none;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><i></i>Sturmjahre</div>
+  <div class="stage" id="app"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+// Sturmjahre player: plays a Spotify track on the user's own Spotify app without showing what it is.
+// URL format: index.html?t=<spotifyTrackId>&s=<startSeconds, optional>
+const SCOPES = "user-modify-playback-state user-read-playback-state playlist-read-private playlist-read-collaborative";
+const REDIRECT_URI = location.origin + location.pathname;
+const KEY = { cid: "sj.clientId", tok: "sj.token", ver: "sj.verifier", state: "sj.state", pending: "sj.pending" };
+const API = "https://api.spotify.com/v1";
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  json(k) { try { return JSON.parse(store.get(k) || "null"); } catch (e) { return null; } }
+};
+const $app = document.getElementById("app");
+const $foot = document.getElementById("foot");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let track = null; // { t, s }
+let busy = false;
+
+/* ---------- PKCE helpers ---------- */
+function b64url(bytes) {
+  let s = ""; bytes.forEach(b => { s += String.fromCharCode(b); });
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function randomString(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
+async function sha256(v) { return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))); }
+
+async function startLogin() {
+  const cid = store.get(KEY.cid);
+  const verifier = randomString(64);
+  const state = randomString(16);
+  store.set(KEY.ver, verifier);
+  store.set(KEY.state, state);
+  const p = new URLSearchParams({
+    response_type: "code", client_id: cid, scope: SCOPES, redirect_uri: REDIRECT_URI, state,
+    code_challenge_method: "S256", code_challenge: b64url(await sha256(verifier))
+  });
+  location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+}
+
+async function tokenRequest(body) {
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error_description || data.error || "token_error"), { status: r.status });
+  const old = store.json(KEY.tok) || {};
+  const tok = {
+    access: data.access_token,
+    refresh: data.refresh_token || old.refresh,
+    expires: Date.now() + (data.expires_in || 3600) * 1000 - 60000,
+    scope: data.scope || old.scope || ""
+  };
+  store.set(KEY.tok, JSON.stringify(tok));
+  return tok;
+}
+
+async function finishLogin(code, state) {
+  if (state !== store.get(KEY.state)) throw new Error("state_mismatch");
+  await tokenRequest({
+    grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI,
+    client_id: store.get(KEY.cid), code_verifier: store.get(KEY.ver)
+  });
+  store.del(KEY.ver); store.del(KEY.state);
+}
+
+async function accessToken() {
+  const tok = store.json(KEY.tok);
+  if (!tok || !tok.access) return null;
+  if (Date.now() < tok.expires) return tok.access;
+  if (!tok.refresh) return null;
+  try {
+    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh, client_id: store.get(KEY.cid) });
+    return t.access;
+  } catch (e) {
+    store.del(KEY.tok);
+    return null;
+  }
+}
+
+/* ---------- Spotify Web API ---------- */
+async function api(method, path, body, retried) {
+  const token = await accessToken();
+  if (!token) throw Object.assign(new Error("not_logged_in"), { code: "login" });
+  const r = await fetch(API + path, {
+    method,
+    headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401 && !retried) {
+    const tok = store.json(KEY.tok) || {};
+    store.set(KEY.tok, JSON.stringify({ ...tok, expires: 0 }));
+    return api(method, path, body, true);
+  }
+  if (r.status === 204 || r.status === 202) return null;
+  const data = await r.json().catch(() => null);
+  if (!r.ok) {
+    const err = (data && data.error) || {};
+    throw Object.assign(new Error(err.message || "api_error"), { status: r.status, reason: err.reason || "" });
+  }
+  return data;
+}
+
+async function pickDevice() {
+  const data = await api("GET", "/me/player/devices");
+  const list = ((data && data.devices) || []).filter(d => !d.is_restricted);
+  return list.find(d => d.is_active)
+    || list.find(d => d.type === "Smartphone")
+    || list[0] || null;
+}
+
+async function play() {
+  if (busy || !track) return;
+  busy = true; renderLoading();
+  try {
+    const device = await pickDevice();
+    if (!device) { renderNoDevice(); return; }
+    const q = "?device_id=" + encodeURIComponent(device.id);
+    await api("PUT", "/me/player/play" + q, { uris: ["spotify:track:" + track.t], position_ms: (track.s || 0) * 1000 });
+    renderPlaying(true);
+  } catch (e) {
+    handleError(e);
+  } finally {
+    busy = false;
+  }
+}
+async function pause() {
+  try { await api("PUT", "/me/player/pause"); renderPlaying(false); } catch (e) { handleError(e); }
+}
+async function resume() {
+  try { await api("PUT", "/me/player/play"); renderPlaying(true); } catch (e) { handleError(e); }
+}
+
+function handleError(e) {
+  if (e.code === "login") return renderLogin();
+  if (e.reason === "PREMIUM_REQUIRED") return renderError("Spotify spielt nur mit einem Premium-Konto ab. Prüfe, ob du mit dem richtigen Konto verbunden bist.");
+  if (e.status === 404) return renderNoDevice();
+  if (e.status === 403) return renderError("Spotify hat das Abspielen abgelehnt. Ist dein Konto in der Spotify-Developer-App unter „User Management“ eingetragen?");
+  if (e.status === 429) return renderError("Spotify meldet zu viele Anfragen. Warte eine Minute und tippe dann auf „Abspielen“.");
+  renderError("Das Abspielen hat nicht geklappt (" + esc(e.message) + "). Tippe nochmal auf „Abspielen“.");
+}
+
+/* ---------- views ---------- */
+function setFoot(html) { $foot.innerHTML = html || ""; }
+
+function renderSetup() {
+  $app.innerHTML = `<div class="panel">
+    <h1>Einrichten</h1>
+    <p class="small">Trage diese Adresse in deiner Spotify-Developer-App als Redirect URI ein:</p>
+    <code>${esc(REDIRECT_URI)}</code>
+    <label class="small" for="cid">Client ID aus dem Spotify-Dashboard</label>
+    <input id="cid" autocomplete="off" spellcheck="false" placeholder="z. B. 3f1c…">
+    <div class="row"><button class="primary" id="savecid">Speichern und mit Spotify verbinden</button></div>
+  </div>`;
+  document.getElementById("savecid").onclick = () => {
+    const v = document.getElementById("cid").value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(v)) { alert("Die Client ID besteht aus 32 Zeichen (0–9, a–f)."); return; }
+    store.set(KEY.cid, v);
+    startLogin();
+  };
+  setFoot("");
+}
+
+function renderLogin() {
+  $app.innerHTML = `<div class="panel">
+    <h1>Mit Spotify verbinden</h1>
+    <p class="small muted">Einmalig nötig. Danach startet jede gescannte Karte den Song direkt.</p>
+    <div class="row"><button class="primary" id="login">Mit Spotify verbinden</button></div>
+  </div>`;
+  document.getElementById("login").onclick = startLogin;
+  setFoot(`<button class="link" id="reset">Client ID ändern</button>`);
+  document.getElementById("reset").onclick = resetAll;
+}
+
+function renderReady() {
+  if (!track) {
+    $app.innerHTML = `<div class="disc"><div class="big">Bereit</div>
+      <p>Scanne den QR-Code einer Karte, dann läuft der Song.</p></div>
+      <div class="row"><button class="primary" id="scan">Karte scannen</button></div>
+      <div class="row"><button id="search">Neue Karte suchen</button><button id="import">Playlist importieren</button></div>`;
+    document.getElementById("scan").onclick = startScan;
+    document.getElementById("search").onclick = () => renderSearch("");
+    document.getElementById("import").onclick = renderImport;
+    setFoot(`<button class="link" id="logout">Von Spotify abmelden</button>`);
+    document.getElementById("logout").onclick = resetAll;
+    return;
+  }
+  play();
+}
+
+function renderLoading() {
+  $app.innerHTML = `<div class="disc"><div class="big">…</div><p>Song wird gestartet</p></div>`;
+}
+
+function renderPlaying(on) {
+  $app.innerHTML = `<div class="disc${on ? " playing" : ""}">
+      <div class="eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="big">${on ? "Läuft" : "Pause"}</div>
+      <p>Welche Band ist das, und wann erschien der Song?</p>
+    </div>
+    <div class="row">
+      ${on ? `<button id="pause">Pause</button>` : `<button id="resume">Weiter</button>`}
+      <button id="again">Von vorn</button>
+    </div>
+    <div class="row"><button class="primary" id="scan">Nächste Karte scannen</button></div>`;
+  document.getElementById("scan").onclick = startScan;
+  setFoot(`<button class="link" id="search">Neue Karte suchen</button><button class="link" id="import">Playlist importieren</button>`);
+  document.getElementById("search").onclick = () => renderSearch("");
+  document.getElementById("import").onclick = renderImport;
+  const p = document.getElementById("pause"), r = document.getElementById("resume");
+  if (p) p.onclick = pause;
+  if (r) r.onclick = resume;
+  document.getElementById("again").onclick = play;
+}
+
+function renderNoDevice() {
+  $app.innerHTML = `<div class="panel err">
+    <h1>Spotify ist gerade nicht aktiv</h1>
+    <p class="small">Öffne kurz die Spotify-App auf diesem Handy, komm hierher zurück und tippe auf „Abspielen“.</p>
+    <div class="row"><a class="btn" href="spotify:">Spotify öffnen</a><button class="primary" id="retry">Abspielen</button></div>
+  </div>`;
+  document.getElementById("retry").onclick = play;
+}
+
+function renderError(msg) {
+  $app.innerHTML = `<div class="panel err"><p>${msg}</p>
+    <div class="row"><button class="primary" id="retry">Abspielen</button><button id="scan">Andere Karte scannen</button></div></div>`;
+  document.getElementById("retry").onclick = play;
+  document.getElementById("scan").onclick = startScan;
+}
+
+/* ---------- song search for new cards ---------- */
+// Published Sturmjahre app; new cards are handed over via a hex-encoded #neu-… link.
+const STURMJAHRE_URL = "https://claude.ai/artifact/Nc3mrXBHa8Bdi5jDytyVQo";
+const VARIANT_RE = /\b(demo|live|remix|instrumental|karaoke|acoustic|unplugged|session|rehearsal|sped up|slowed)\b/i;
+let lastQuery = "";
+let lastResults = [];
+
+function cleanTitle(t) {
+  return String(t || "").split(" - ")[0]
+    .replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mono|stereo|deluxe|mix|anniversary|bonus)[^\)\]]*[\)\]]/gi, "")
+    .trim();
+}
+function normTitle(t) { return cleanTitle(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, ""); }
+function yearOf(album) { return parseInt(String((album && album.release_date) || "").slice(0, 4), 10) || null; }
+function coverOf(album, small) {
+  const imgs = (album && album.images) || [];
+  return (small ? imgs[imgs.length - 1] : imgs[Math.max(0, imgs.length - 2)] || imgs[0] || {}).url || "";
+}
+
+async function searchTracks(q) {
+  const data = await api("GET", "/search?type=track&limit=10&q=" + encodeURIComponent(q));
+  return ((data && data.tracks && data.tracks.items) || []).filter(Boolean);
+}
+
+function hasScope(name) {
+  const tok = store.json(KEY.tok) || {};
+  return String(tok.scope || "").split(" ").includes(name);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Looks through other releases of the same song by the same artist and returns the earliest one,
+// skipping demos, live versions, remixes and similar variants.
+async function earliestRelease(track, maxPages = 5) {
+  const artist = track.artists[0];
+  const base = cleanTitle(track.name);
+  const target = normTitle(track.name);
+  const pickedIsVariant = VARIANT_RE.test(track.name);
+  let best = { year: yearOf(track.album), album: track.album.name };
+  const q = `track:"${base.replace(/"/g, "")}" artist:"${artist.name.replace(/"/g, "")}"`;
+  for (let offset = 0; offset < maxPages * 10; offset += 10) {
+    const data = await apiRetry("GET", "/search?type=track&limit=10&offset=" + offset + "&q=" + encodeURIComponent(q));
+    const items = ((data && data.tracks && data.tracks.items) || []).filter(Boolean);
+    for (const t of items) {
+      if (!t.artists.some(a => a.id === artist.id)) continue;
+      if (normTitle(t.name) !== target) continue;
+      if (!pickedIsVariant && (VARIANT_RE.test(t.name) || VARIANT_RE.test(t.album.name))) continue;
+      const y = yearOf(t.album);
+      if (y && (!best.year || y < best.year)) best = { year: y, album: t.album.name };
+    }
+    if (items.length < 10) break;
+  }
+  return best;
+}
+
+// Retries once after a pause when Spotify says "too many requests".
+async function apiRetry(method, path) {
+  try { return await api(method, path); }
+  catch (e) {
+    if (e.status !== 429) throw e;
+    await sleep(6000);
+    return api(method, path);
+  }
+}
+
+/* ---------- playlist import ---------- */
+let importRows = [];
+
+function playlistId(v) {
+  const m = String(v || "").match(/playlist[\/:]([A-Za-z0-9]{22})/);
+  return m ? m[1] : (/^[A-Za-z0-9]{22}$/.test(String(v).trim()) ? String(v).trim() : "");
+}
+
+async function playlistTracks(id, onPage) {
+  const out = [];
+  for (let offset = 0; offset < 2000; offset += 50) {
+    let data;
+    try { data = await apiRetry("GET", `/playlists/${id}/items?limit=50&offset=${offset}`); }
+    catch (e) {
+      if (e.status === 404 && offset === 0) data = await apiRetry("GET", `/playlists/${id}/tracks?limit=50&offset=${offset}`);
+      else throw e;
+    }
+    const items = (data && data.items) || [];
+    for (const it of items) {
+      const t = it && (it.item || it.track);
+      if (t && t.type === "track" && !t.is_local && t.id) out.push(t);
+    }
+    if (onPage) onPage(out.length, data && data.total);
+    if (items.length < 50) break;
+  }
+  return out;
+}
+
+function renderImport() {
+  setFoot("");
+  if (!hasScope("playlist-read-private")) {
+    $app.innerHTML = `<div class="panel">
+        <h1>Playlist importieren</h1>
+        <p class="small">Dafür braucht der Player einmal zusätzlich die Erlaubnis, deine Playlists zu lesen. Verbinde dich dazu kurz neu mit Spotify.</p>
+        <div class="row"><button class="primary" id="relogin">Neu mit Spotify verbinden</button></div>
+      </div>
+      <div class="row"><button id="back">Zurück</button></div>`;
+    document.getElementById("relogin").onclick = () => { store.del(KEY.pending); startLogin(); };
+    document.getElementById("back").onclick = () => track ? renderPlaying(false) : renderReady();
+    return;
+  }
+  $app.innerHTML = `<div class="panel">
+      <h1>Playlist importieren</h1>
+      <p class="small muted">In Spotify bei der Playlist auf Teilen → „Link kopieren“ und hier einfügen. Am zuverlässigsten klappt es mit deinen eigenen Playlists.</p>
+      <form id="pform" class="row" style="flex-wrap:nowrap">
+        <input id="plink" type="url" autocomplete="off" placeholder="https://open.spotify.com/playlist/…" style="flex:1">
+        <button class="primary" style="flex:none">Laden</button>
+      </form>
+      <div id="pstate"></div>
+    </div>
+    <div class="row"><button id="back">Zurück</button></div>`;
+  document.getElementById("back").onclick = () => track ? renderPlaying(false) : renderReady();
+  document.getElementById("pform").onsubmit = e => { e.preventDefault(); runImport(document.getElementById("plink").value); };
+}
+
+async function runImport(link) {
+  const id = playlistId(link);
+  const st = document.getElementById("pstate");
+  if (!id) { st.innerHTML = `<p class="small">Das sieht nicht nach einem Playlist-Link aus.</p>`; return; }
+  const progress = (label, done, total) => {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    st.innerHTML = `<p class="small">${esc(label)}</p><div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--hot)"></div></div>`;
+  };
+  let tracks;
+  try {
+    progress("Playlist wird geladen …", 0, 1);
+    tracks = await playlistTracks(id, (n, total) => progress(`Playlist wird geladen … ${n}${total ? " von " + total : ""} Songs`, n, total || n));
+  } catch (e) {
+    if (e.code === "login") return renderLogin();
+    st.innerHTML = `<p class="small">Die Playlist ließ sich nicht laden (${esc(e.status || "")} ${esc(e.message)}). ${e.status === 403 || e.status === 404 ? "Probier es mit einer eigenen Playlist, z. B. indem du die Songs in eine neue Playlist von dir kopierst." : ""}</p>`;
+    return;
+  }
+  if (!tracks.length) { st.innerHTML = `<p class="small">In der Playlist wurden keine Songs gefunden.</p>`; return; }
+  // de-duplicate within the playlist
+  const seen = new Set();
+  tracks = tracks.filter(t => !seen.has(t.id) && seen.add(t.id));
+  importRows = [];
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i];
+    progress(`Suche früheste Releases … ${i + 1} von ${tracks.length}`, i, tracks.length);
+    let year = yearOf(t.album), from = null;
+    try {
+      const best = await earliestRelease(t, 3);
+      if (best.year && best.year < (year || 9999)) { year = best.year; from = best.album; }
+    } catch (e) {
+      if (e.code === "login") return renderLogin();
+    }
+    importRows.push({ on: true, band: t.artists[0].name, song: cleanTitle(t.name), year, from, id: t.id });
+    await sleep(120);
+  }
+  renderImportList();
+}
+
+function renderImportList() {
+  setFoot("");
+  $app.innerHTML = `<div class="panel">
+      <h1>${importRows.length} Songs gefunden</h1>
+      <p class="small muted">Abwählen, was keine Karte werden soll, und Jahre bei Bedarf korrigieren. Wo ein früheres Release gefunden wurde, steht es darunter.</p>
+      <ul class="results" id="ilist">${importRows.map((r, i) => `<li style="display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px">
+          <input type="checkbox" data-i="${i}" ${r.on ? "checked" : ""} style="width:22px;height:22px;min-height:0;flex:none" aria-label="${esc(r.band + " – " + r.song)} übernehmen">
+          <span class="rt" style="flex:1"><b>${esc(r.song)}</b><span>${esc(r.band)}${r.from ? " · früh: " + esc(r.from) : ""}</span></span>
+          <input type="number" inputmode="numeric" data-y="${i}" value="${esc(r.year || "")}" style="width:84px;flex:none" aria-label="Jahr">
+        </li>`).join("")}</ul>
+      <div class="row"><button class="primary" id="icopy">Liste kopieren</button></div>
+      <p class="small muted" id="ihint">Danach in Sturmjahre unter „Karten“ das Set wählen und die Liste bei „Mehrere Karten einfügen“ einfügen.</p>
+    </div>
+    <div class="row"><button id="back">Fertig</button></div>`;
+  document.querySelectorAll("#ilist input[type=checkbox]").forEach(c => { c.onchange = () => { importRows[Number(c.dataset.i)].on = c.checked; }; });
+  document.querySelectorAll("#ilist input[data-y]").forEach(c => { c.oninput = () => { importRows[Number(c.dataset.y)].year = parseInt(c.value, 10) || null; }; });
+  document.getElementById("back").onclick = () => track ? renderPlaying(false) : renderReady();
+  document.getElementById("icopy").onclick = async () => {
+    const lines = importRows.filter(r => r.on).map(r => [r.band, r.song, r.year || "", "https://open.spotify.com/track/" + r.id].join(" | ")).join("\n");
+    const hint = document.getElementById("ihint");
+    try { await navigator.clipboard.writeText(lines); hint.textContent = `${importRows.filter(r => r.on).length} Songs kopiert. Jetzt in Sturmjahre unter „Karten“ → „Mehrere Karten einfügen“ einfügen und auf „Vorschau“ tippen.`; }
+    catch (e) { hint.innerHTML = `Kopieren ging nicht automatisch. Markiere den Text und kopiere ihn:<textarea rows="6" style="width:100%;margin-top:8px">${esc(lines)}</textarea>`; }
+  };
+}
+
+function toHex(obj) {
+  return Array.from(new TextEncoder().encode(JSON.stringify(obj))).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function renderSearch(q) {
+  $app.innerHTML = `<div class="panel">
+      <h1>Neue Karte suchen</h1>
+      <form id="sform" class="row" style="flex-wrap:nowrap">
+        <input id="sq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Band oder Song" value="${esc(q)}" style="flex:1">
+        <button class="primary" style="flex:none">Suchen</button>
+      </form>
+      <ul class="results" id="sres"></ul>
+    </div>
+    <div class="row"><button id="back">Zurück</button></div>`;
+  document.getElementById("back").onclick = () => track ? renderPlaying(false) : renderReady();
+  document.getElementById("sform").onsubmit = e => { e.preventDefault(); runSearch(document.getElementById("sq").value.trim()); };
+  setFoot("");
+  if (q && lastResults.length) showResults(lastResults);
+  else document.getElementById("sq").focus();
+}
+
+async function runSearch(q) {
+  if (!q) return;
+  lastQuery = q;
+  const list = document.getElementById("sres");
+  list.innerHTML = `<li class="muted small">Suche läuft …</li>`;
+  try {
+    lastResults = await searchTracks(q);
+    showResults(lastResults);
+  } catch (e) {
+    if (e.code === "login") return renderLogin();
+    list.innerHTML = `<li class="small">Die Suche hat nicht geklappt (${esc(e.message)}).</li>`;
+  }
+}
+
+function showResults(items) {
+  const list = document.getElementById("sres");
+  if (!items.length) { list.innerHTML = `<li class="muted small">Nichts gefunden.</li>`; return; }
+  list.innerHTML = items.map((t, i) => `<li><button data-i="${i}">
+      ${coverOf(t.album, true) ? `<img src="${esc(coverOf(t.album, true))}" alt="">` : `<span class="cover"></span>`}
+      <span class="rt"><b>${esc(t.name)}</b><span>${esc(t.artists.map(a => a.name).join(", "))} · ${esc(yearOf(t.album) || "")}</span></span>
+    </button></li>`).join("");
+  list.querySelectorAll("button[data-i]").forEach(b => { b.onclick = () => renderDetail(items[Number(b.dataset.i)]); });
+}
+
+async function renderDetail(t) {
+  const band = t.artists[0].name, song = cleanTitle(t.name);
+  $app.innerHTML = `<div class="panel">
+      <div class="detail">
+        ${coverOf(t.album) ? `<img class="cover" src="${esc(coverOf(t.album))}" alt="">` : `<span class="cover"></span>`}
+        <div class="rt"><b>${esc(song)}</b><span>${esc(band)}</span><span>Diese Version: ${esc(t.album.name)} (${esc(yearOf(t.album) || "?")})</span></div>
+      </div>
+      <label class="field">Band<input id="d-band" value="${esc(band)}"></label>
+      <label class="field">Song<input id="d-song" value="${esc(song)}"></label>
+      <label class="field">Erscheinungsjahr<input id="d-year" type="number" inputmode="numeric" value="${esc(yearOf(t.album) || "")}"></label>
+      <p class="small muted" id="d-hint">Suche das früheste Release …</p>
+      <div class="row"><button id="d-play">Anhören</button><button id="d-copy">Daten kopieren</button></div>
+      <div class="row"><button class="primary" id="d-add">In Sturmjahre anlegen</button></div>
+    </div>
+    <div class="row"><button id="back">Zurück zur Suche</button></div>`;
+  document.getElementById("back").onclick = () => renderSearch(lastQuery);
+  const payload = () => ({
+    t: document.getElementById("d-band").value.trim(),
+    s: document.getElementById("d-song").value.trim(),
+    y: parseInt(document.getElementById("d-year").value, 10) || null,
+    id: t.id
+  });
+  document.getElementById("d-play").onclick = async () => {
+    const prev = track;
+    track = { t: t.id, s: 0 };
+    try {
+      const device = await pickDevice();
+      if (!device) { alert("Spotify ist gerade nicht aktiv. Öffne kurz die Spotify-App und versuch es nochmal."); return; }
+      await api("PUT", "/me/player/play?device_id=" + encodeURIComponent(device.id), { uris: ["spotify:track:" + t.id] });
+    } catch (e) { alert("Abspielen hat nicht geklappt (" + e.message + ")."); }
+    finally { track = prev; }
+  };
+  document.getElementById("d-copy").onclick = async () => {
+    const p = payload();
+    const line = [p.t, p.s, p.y || "", "https://open.spotify.com/track/" + p.id].join(" | ");
+    try { await navigator.clipboard.writeText(line); document.getElementById("d-hint").textContent = "Kopiert. In Sturmjahre ins Feld „Spotify-Link“ einfügen, dann füllt sich der Rest aus."; }
+    catch (e) { prompt("Zum Kopieren:", line); }
+  };
+  document.getElementById("d-add").onclick = () => {
+    window.open(STURMJAHRE_URL + "#neu-" + toHex(payload()), "_blank");
+  };
+  try {
+    const best = await earliestRelease(t);
+    const hint = document.getElementById("d-hint");
+    if (!hint) return;
+    const yearInput = document.getElementById("d-year");
+    if (best.year && best.year < (yearOf(t.album) || 9999)) {
+      yearInput.value = best.year;
+      hint.textContent = `Frühestes Release: ${best.album} (${best.year}). Bitte kurz prüfen.`;
+    } else {
+      hint.textContent = "Keine frühere Veröffentlichung gefunden. Bitte kurz prüfen.";
+    }
+  } catch (e) {
+    const hint = document.getElementById("d-hint");
+    if (hint) hint.textContent = "Das früheste Release ließ sich nicht ermitteln. Bitte das Jahr selbst prüfen.";
+  }
+}
+
+/* ---------- QR scanner ---------- */
+let scanStream = null;
+let scanLoop = 0;
+
+function trackFromCode(text) {
+  try {
+    const u = new URL(text);
+    const t = u.searchParams.get("t");
+    if (t && /^[A-Za-z0-9]{22}$/.test(t)) return { t, s: Math.max(0, parseInt(u.searchParams.get("s"), 10) || 0) };
+  } catch (e) { /* not a URL, try the patterns below */ }
+  const m = String(text).match(/track[\/:]([A-Za-z0-9]{22})/);
+  return m ? { t: m[1], s: 0 } : null;
+}
+
+function stopScan() {
+  cancelAnimationFrame(scanLoop);
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  scanStream = null;
+}
+
+async function startScan() {
+  if (typeof window.jsQR !== "function") { renderError("Der Scanner konnte nicht geladen werden. Prüfe die Internetverbindung und lade die Seite neu."); return; }
+  // Stop the current song so the next one starts clean.
+  if (track) api("PUT", "/me/player/pause").catch(() => {});
+  $app.innerHTML = `<div class="scan"><video id="cam" playsinline muted autoplay></video><div class="frame"></div></div>
+    <p class="scanhint">QR-Code in den Rahmen halten</p>
+    <div class="row"><button id="cancel">Abbrechen</button></div>`;
+  setFoot("");
+  document.getElementById("cancel").onclick = () => { stopScan(); track ? renderPlaying(false) : renderReady(); };
+  const video = document.getElementById("cam");
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) {
+    renderError("Kein Zugriff auf die Kamera. Erlaube ihn in den Browser-Einstellungen für diese Seite und versuch es nochmal.");
+    return;
+  }
+  video.srcObject = scanStream;
+  try { await video.play(); } catch (e) { /* autoplay can still kick in */ }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tick = () => {
+    if (!scanStream) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      const scale = Math.min(1, 640 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+      const found = code && trackFromCode(code.data);
+      if (found) {
+        stopScan();
+        if (navigator.vibrate) navigator.vibrate(60);
+        track = found;
+        store.set(KEY.pending, JSON.stringify(track));
+        history.replaceState(null, "", REDIRECT_URI + "?t=" + track.t + (track.s ? "&s=" + track.s : ""));
+        play();
+        return;
+      }
+    }
+    scanLoop = requestAnimationFrame(tick);
+  };
+  scanLoop = requestAnimationFrame(tick);
+}
+
+function resetAll() {
+  [KEY.tok, KEY.ver, KEY.state, KEY.pending].forEach(store.del);
+  if (!store.get(KEY.tok) && confirm("Auch die Client ID löschen?")) store.del(KEY.cid);
+  location.href = REDIRECT_URI;
+}
+
+/* ---------- start ---------- */
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const t = q.get("t");
+  if (t && /^[A-Za-z0-9]{22}$/.test(t)) {
+    track = { t, s: Math.max(0, parseInt(q.get("s"), 10) || 0) };
+    store.set(KEY.pending, JSON.stringify(track));
+  }
+
+  if (q.get("code") || q.get("error")) {
+    const pending = store.json(KEY.pending);
+    history.replaceState(null, "", REDIRECT_URI + (pending ? "?t=" + pending.t + (pending.s ? "&s=" + pending.s : "") : ""));
+    if (q.get("error")) { renderLogin(); return; }
+    try { await finishLogin(q.get("code"), q.get("state")); }
+    catch (e) { renderLogin(); return; }
+    track = pending;
+  }
+
+  if (!store.get(KEY.cid)) return renderSetup();
+  if (!(await accessToken())) return renderLogin();
+  renderReady();
+})();
+</script>
+</body>
+</html>
